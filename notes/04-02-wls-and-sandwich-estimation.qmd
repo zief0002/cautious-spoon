@@ -59,7 +59,7 @@ This implies that the *n* observations no longer have the same reliability (i.e.
 
 ## Assume Error Variances are Known
 
-Let's assume that each of the error variances, $\sigma^2_i$, are known. This is generally not a valid assumption, but it gives us a point to start from. If we know these values, we can modify the likelihood function from OLS by substituting these values in for the OLS error variance, $\sigma^2_{\epsilon}$.
+Let's assume that each of the error variances, $\sigma^2_i$, are known. Sometimes this is a valid assumption. If we know these values, we can modify the likelihood function from OLS by substituting these values in for the OLS error variance, $\sigma^2_{\epsilon}$.
 
 $$
 \begin{split}
@@ -73,6 +73,14 @@ Next, we define the reciprocal of the error variances as $w_i$, or *weight*:
 $$
 w_i = \frac{1}{\sigma^2_i}
 $$
+
+:::fyi
+**IMPORTANT**
+
+The weight reflects the information/reliability in that observation. Each weight is inversely proportional to the error variance ($w_i = \frac{1}{\sigma^2_i}$). So, an observation with a small error variance (which indicates high reliability/information) has a large weight since it contains relatively more information than an observation with a large error variance (which has a small weight).
+:::
+
+
 
 This can be used to simplify the likelihood function for WLS:
 
@@ -94,6 +102,8 @@ $$
 \mathbf{W} =  \begin{bmatrix}w_{1} & 0 & 0 & \ldots & 0 \\ 0 & w_{2} & 0 & \ldots & 0\\ 0 & 0 & w_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & w_{n}\end{bmatrix}
 $$
 
+
+
 The variance--covariance matrix for the regression coefficients can then be computed using:
 
 $$
@@ -111,6 +121,7 @@ Which can be expressed in matrix algebra as a function of the weight matrix and 
 $$
 \hat\sigma^2_{\epsilon} = \frac{(\mathbf{We})^{\intercal}\mathbf{e}}{n - k - 1}
 $$
+
 
 <br />
 
@@ -167,7 +178,11 @@ lm.ols = lm(y ~ 1 + X[ , 2])
 tidy(lm.ols, conf.int = TRUE)
 ```
 
-The problem, of course, is that the variation in the residuals is not constant as the reliability for the 10 class average ACT values is not the same for each class; the standard deviations are different. Because of this, we may want to fit a WLS regression model rather than an OLS model.
+The problem, of course, is that the variation in the residuals is not constant as the reliability for the 10 class average ACT values is not the same for each class; the standard deviations are different. Because of this, we may want to fit a WLS regression model rather than an OLS model. To do this we will use weights such that:
+
+$$
+w_i = \frac{1}{\hat\sigma^2_i}
+$$
 
 
 ```{r}
@@ -232,54 +247,80 @@ tidy(lm_wls, conf.int = TRUE)
 
 Not only can we use `tidy()` and `glance()` to obtain coefficient and model-level summaries, but we can also use `augment()`, `anova()`, or any other function that takes a fitted model as its input.
 
+:::fyi
+**FYI**
+
+There are some situations where we know the weights to use. For example
+
+- If the *i*th response is an **average** of $n_i$ equally variable observations, then $\text{Var}(Y_i) = \sigma^2_i / n_i$ and $w_i = n_i$.
+- If the *i*th response is a **total/sum** of $n_i$ observations, then $\text{Var}(Y_i) = n_i\sigma^2_i$ and $w_i = \frac{1}{n_i}$.
+- If variance is proportional to some predictor $x_i$, then $\text{Var}(Y_i) = x_i\sigma^2_i$ and $w_i = \frac{1}{x_i}$.
+:::
+
+
 <br />
 
 
 ## What if Error Variances are Unknown?
 
-The previous example assumed that the variance--covariance matrix of the residuals was known. In practice, this is almost never the case. When we do not know the error variances, we need to estimate them from the data.
+The previous example assumed that the variance--covariance matrix of the residuals was known. In practice, when we do not know the error variances, we need to estimate them from the data. To do this, we can fit an OLS regression and look at the residuals. Provided the regression function is functionally appropriate,
+
+- The *i*th squared residual from the fitted regression is an estimate of $\sigma^2_i$, and
+- The *i*th absolute residual is an estimate of $\sigma_i$.
+
 
 One method for estimating the error variances for each observation, is:
 
 1. Fit an OLS model to the data, and obtain the residuals.
-2. Square these residuals and regress them (using OLS) on the same set of predictors.
-3. Obtain the fitted values from Step 2.
-4. Create the weights using $w_i = \frac{1}{\hat{y}_i}$ where $\hat{y}_i$ are the fitted values from Step 3.
+  + Look at the distribution of your residuals.
+2. Square these residuals (if your residual distribution is normal) or use the absolute values (if your residual distribution has outliers/non-normal) and regress them (using OLS) on the same set of predictors.
+3. Obtain the fitted values from Step 2. Check that they are all positive values! (remember they are estimates for $\sigma_i$ which are necessarily positive).
+  + If any of the fitted values are not positive, re-do step 2 using the natural logarithm of the squared residuals.
+4. Create the weights using $w_i = \frac{1}{\hat{y}_i}$ where $\hat{y}_i$ are the fitted values from Step 4.
 5. Fit the WLS using the weights from Step 4.
 
-This is a two-stage process in which we (1) estimate the weights, and (2) use those weights in the WLS estimation. We will illustrate this methodology using the SLID data.
+We will illustrate this methodology using the SLID data.
 
 ```{r}
+#| label: fig-resid-density
+#| fig-cap: "Density plot of the residuals."
+#| fig-alt: "Density plot of the residuals."
+#| out-width: '70%'
 # Step 1: Fit the OLS regression
-lm_step_1 = lm(wages ~ 1 + age + education + male + age:education, data = slid)
+lm_step_1 = lm(wages ~ 1 + age + education + male, data = slid)
 
+# Plot the distribution of residuals
+residual_plots(lm_step_1, type = "d")
+```
+
+
+The density plot exhibits some non-normality with a slightly longer right-tail. Because of this, we will use the absolute value of the residuals rather than squaring them.
+
+
+```{r}
 # Step 2: Obtain the residuals and square them
 out_1 = augment(lm_step_1) |>
   mutate(
-    e_sq = .resid ^ 2
+    e_abs = abs(.resid)
   )
 
 # Step 2: Regresss e^2 on the predictors from Step 1
-lm_step_2 = lm(e_sq ~ 1 + age + education + male + age:education, data = out_1)
+lm_step_2 = lm(e_abs ~ 1 + age + education + male, data = out_1)
 
 # Step 3: Obtain the fitted values from Step 2
 y_hat = fitted(lm_step_2)
 
+# Check that the y-hats > 0
+sum(y_hat <= 0)
 
 # Step 4: Create the weights
-w_i = 1 / (y_hat ^ 2)
+w_i = 1 / (y_hat)
 
 # Step 5: Use the fitted values as weights in the WLS
-lm_step_5 = lm(wages ~ 1 + age + education + male + age:education, data = slid, weights = w_i)
+lm_step_5 = lm(wages ~ 1 + age + education + male, data = slid, weights = w_i)
 ```
 
-Before examining any output from this model, let's examine the residual plots. The residual plots suggest that the homoskedasticity assumption is much more reasonably satisfied after using WLS estimation; although it is still not perfect. The normality assumption looks untenable here.
-
-:::fyi
-**FYI**
-
-One way to proceed would be to apply a variance stabilizing transformation to **y** (e.g., log-transform) and then fit a WLS model. To do this you would go through the steps of estimating the weights again based on the transformed **y**.
-:::
+Before examining any output from this model, let's examine the residual plots. 
 
 ```{r}
 #| label: fig-resid-wls
@@ -292,6 +333,16 @@ One way to proceed would be to apply a variance stabilizing transformation to **
 # Examine residual plots
 residual_plots(lm_step_5)
 ```
+
+The residual plots suggest that the homoskedasticity assumption is much more reasonably satisfied after using WLS estimation; although it is still not perfect. The normality assumption looks untenable here.
+
+:::fyi
+**FYI**
+
+One way to proceed would be to apply a variance stabilizing transformation to **y** (e.g., log-transform) and then fit a WLS model. To do this you would go through the steps of estimating the weights again based on the transformed **y**.
+:::
+
+
 
 The WLS coefficient estimates, standard errors, and coefficient-level inference are presented below.
 

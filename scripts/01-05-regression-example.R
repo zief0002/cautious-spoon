@@ -8,6 +8,7 @@ library(patchwork)
 
 
 
+
 ##################################################
 ### Import and prepare data
 ##################################################
@@ -113,8 +114,20 @@ b
 # Compute e vector
 e = y - X %*% b
 
+# Compute H
+H = X %*% solve(t(X) %*% X) %*% t(X)
+H
+
+# Trace of H
+#sum(diag(H))
+df_effective = psych::tr(H)
+
+
 # Compute s_e
-s_e = sqrt((t(e) %*% e) / (n - k - 1))
+var_e = (t(e) %*% e) / (n - df_effective)
+var_e
+
+s_e = sqrt(var_e)
 s_e
 
 
@@ -124,11 +137,17 @@ s_e
 ##################################################
 
 # Compute variance-covariance matrix of b
-V = as.numeric(s_e^2) * solve(t(X) %*% X)
+V = as.numeric(var_e) * solve(t(X) %*% X)
 V
+
+# Compute V directly
+vcov(lm.1)
+
 
 # Compute SEs for b
 sqrt(diag(V))
+
+
 
 
 
@@ -141,7 +160,7 @@ t_0 = (b[1] - 0) / sqrt(V[1, 1])
 t_0
 
 # Evaluate t-value
-df = n - k - 1
+df = n - df_effective
 p = 2* (1 - pt(abs(t_0), df = df))
 p
 
@@ -176,6 +195,8 @@ ss_model
 # Compute SS_residual
 ss_residual = t(y - hat_y) %*% (y - hat_y)
 ss_residual
+
+ss_model / ss_total
 
 
 

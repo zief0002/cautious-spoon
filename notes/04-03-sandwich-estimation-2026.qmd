@@ -1,0 +1,186 @@
+---
+title: "Sandwich Estimation"
+date: today
+---
+
+```{r}
+#| echo: false
+source("../assets/notes-setup.R")
+```
+
+
+
+
+In this set of notes, we will continue to use data from Statistics Canada's *Survey of Labour and Income Dynamics* (SLID; available in **slid.csv**) to explain variation in the hourly wage rate of employed citizens in Ontario.
+
+```{r}
+# Load libraries
+library(broom)
+library(car)
+library(corrr)
+library(educate)
+library(patchwork)
+library(tidyverse)
+
+# Import data
+slid = read_csv("https://raw.githubusercontent.com/zief0002/cautious-spoon/main/data/slid.csv")
+
+# View data
+slid
+
+# Fit model
+lm.1 = lm(wages ~ 1 + age + education + male, data = slid)
+```
+
+In the previous set of notes, we found that the homoskedasticity assumption was likely violated; the plot of studentized residuals versus the fitted values showed severe fanning indicating that the variation in residuals seems to increase for higher fitted values. This assumption violation would produce incorrect sampling variances and covariances, and OLS estimates are no longer BLUE. Because of this, the SEs (and resulting *t*- and *p*-values) for the coefficients are incorrect. 
+
+Previously we tried to stabilize the variance by transforming the *y*-values. We found that even using the the optimal $\lambda$ value  of 0.086 for the Box-Cox transformation the heterogenity issue was still problematic. hen we tried weighted least squares. While this improved the heterogeneity, we still had some concern that the assumption of homoskedasticity was unmet. 
+
+Our recourse now is to use the coefficients from the OLS estimated model and re-compute the variance-covariance matrix of the coefficients. WHen we do this, we are essentially: 
+
+- Adjusting the SEs and covariances to account for the non-constant variances
+
+<br />
+
+
+# Adjusting the Standard Errors: Sandwich Estimation
+
+Since the primary effect of heteroskedasticity is that the sampling variances and covariances are incorrect, one method of dealing with this assumption violation is to use the OLS coefficients (which are still unbiased under heteroskedasticity), but make adjustments to the variance--covariance matrix of the coefficients. We can compute the adjusted variance--covariance matrix of the regression coefficients using:
+
+$$
+V(\mathbf{b}) = (\mathbf{X}^{\intercal}\mathbf{X})^{-1}\mathbf{X}^{\intercal}\boldsymbol{\Sigma}\mathbf{X} (\mathbf{X}^{\intercal}\mathbf{X})^{-1}
+$$
+
+where, $\boldsymbol{\Sigma}$ is the variance-covariance matrix of the residuals.
+
+:::fyi
+**VOCABULARY**
+
+This is often referred to as a *sandwich estimator* because the $\mathbf{X}^{\intercal}\boldsymbol{\Sigma}\mathbf{X}$ is "sandwiched" between two occurrences of $(\mathbf{X}^{\intercal}\mathbf{X})^{-1}$.
+:::
+
+Note that under the standard regression assumptions (including homoskedasticity), $\boldsymbol{\Sigma} = \sigma^2_{\epsilon}\mathbf{I}$, and this whole expression can be simplified to the matrix expression of the variance--covariance matrix for the coefficients under the OLS model.:
+
+$$
+\begin{split}
+V(\mathbf{b}) &= (\mathbf{X}^{\intercal}\mathbf{X})^{-1}\mathbf{X}^{\intercal}\sigma^2_{\epsilon}\mathbf{IX} (\mathbf{X}^{\intercal}\mathbf{X})^{-1} \\[2ex]
+&= \sigma^2_{\epsilon}(\mathbf{X}^{\intercal}\mathbf{X})^{-1}\mathbf{X}^{\intercal}\mathbf{IX} (\mathbf{X}^{\intercal}\mathbf{X})^{-1} \\[2ex]
+&= \sigma^2_{\epsilon}(\mathbf{X}^{\intercal}\mathbf{X})^{-1}\mathbf{X}^{\intercal}\mathbf{X} (\mathbf{X}^{\intercal}\mathbf{X})^{-1} \\[2ex]
+&= \sigma^2_{\epsilon} \mathbf{I} (\mathbf{X}^{\intercal}\mathbf{X})^{-1} \\[2ex]
+&= \sigma^2_{\epsilon} (\mathbf{X}^{\intercal}\mathbf{X})^{-1}
+\end{split}
+$$
+
+If the errors are, however, heteroskedastic, then we need to use the heteroskedastic variance--covariance of the residuals,
+
+$$
+\boldsymbol{\Sigma} =  \begin{bmatrix}\sigma^2_{1} & 0 & 0 & \ldots & 0 \\ 0 & \sigma^2_{2} & 0 & \ldots & 0\\ 0 & 0 & \sigma^2_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \sigma^2_{n}\end{bmatrix},
+$$
+
+One of the computational formulas for variance of a random variable *X*, using the rules of expectation  is:
+
+$$
+\sigma^2_X = \mathbb{E}\bigg(\big[X_i - \mathbb{E}(X)\big]^2\bigg)
+$$
+
+This means for the *i*th error variance, $\sigma^2_i$, can be computed as
+
+$$
+\sigma^2_{i} = \mathbb{E}\bigg(\big[\epsilon_i - \mathbb{E}(\epsilon)\big]^2\bigg)
+$$
+
+Which, since $\mathbb{E}(\epsilon)=0$ simplifies to
+
+$$
+\sigma^2_{i} = \mathbb{E}\big(\epsilon_i^2\big)
+$$
+
+This suggests that we can estimate $\boldsymbol{\Sigma}$ as:
+
+$$
+\hat{\boldsymbol{\Sigma}} =  \begin{bmatrix}\epsilon^2_{1} & 0 & 0 & \ldots & 0 \\ 0 & \epsilon^2_{2} & 0 & \ldots & 0\\ 0 & 0 & \epsilon^2_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \epsilon^2_{n}\end{bmatrix},
+$$
+
+In other words, the estimated variance--covariance matrix of the residuals under heteroskedasticity is a diagonal matrix with elements that are the squared residuals from the OLS model.
+
+
+Going back to our SLID example, we can compute the adjusted variance--covariance matrix of the coefficients by using the sandwich estimation method.
+
+```{r}
+# Fit OLS model
+lm.ols = lm(wages ~ 1 + age + education + male, data = slid)
+
+# Design matrix
+X = model.matrix(lm.1)
+
+# Create Sigma matrix
+e_squared = augment(lm.1)$.resid ^ 2
+Sigma = e_squared * diag(3997)
+
+# Variance-covariance matrix for B
+V_b_adj = solve(t(X) %*% X) %*% t(X) %*% Sigma %*% X %*% solve(t(X) %*% X)
+
+# Compute SEs
+sqrt(diag(V_b_adj))
+```
+
+
+The SEs we produce from this method are typically referred to as *Huber-White standard errors* because they were introduced in a paper by @Huber:1967 and their some of their statistical properties were proved in a paper by @White:1980.
+
+<br />
+
+
+### Modifying the Huber-White Estimates
+
+Simulation studies by @Long:2000 suggest a slight modification to the Huber-White estimates; by using a slightly different $\boldsymbol\Sigma$ matrix:
+
+$$
+\hat{\boldsymbol{\Sigma}} =  \begin{bmatrix}\frac{\epsilon^2_{1}}{(1-h_{11})^2} & 0 & 0 & \ldots & 0 \\ 0 & \frac{\epsilon^2_{2}}{(1-h_{22})^2} & 0 & \ldots & 0\\ 0 & 0 & \frac{\epsilon^2_{3}}{(1-h_{33})^2} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \frac{\epsilon^2_{n}}{(1-h_{nn})^2}\end{bmatrix},
+$$
+
+where, $h_{ii}$ is the *i*th diagonal element from the **H** matrix.
+
+
+We can compute this modification by adjusting the `e_squared` value in the R syntax as:
+
+```{r}
+# Sigma matrix
+e_squared = augment(lm.1)$.resid ^ 2  / ((1 - augment(lm.1)$.hat) ^ 2)
+Sigma = e_squared * diag(3997)
+
+# Variance-covariance matrix for B
+V_b_hw_mod = solve(t(X) %*% X) %*% t(X) %*% Sigma %*% X %*% solve(t(X) %*% X)
+
+# Compute adjusted SEs
+sqrt(diag(V_b_hw_mod))
+```
+
+We could use these SEs to compute the *t*-values, associated *p*-values, and confidence intervals for each of the coefficients.
+
+The three sets of SEs are:
+
+```{r}
+#| label: tbl-sandwich
+#| tbl-cap: "OLS, Huber-White, and Modified Huber-White standard errors. "
+#| echo: false
+tab_01 = data.frame(
+  Coefficient = c("Intercept", "Age", "Education", "Age x Education"),
+  OLS = tidy(lm.1)$std.error,
+  Sandwich = sqrt(diag(V_b_adj)),
+  Modified = sqrt(diag(V_b_hw_mod))
+)
+
+kable(
+  tab_01,
+  col.names = c("Coefficient", "OLS", "Huber-White", "Modified Huber-White"),
+  row.names = FALSE,
+  caption = "OLS, Huber-White, and Modified Huber-White standard errors."
+  ) |>
+  add_header_above(c(" " = 1, "SE" = 3), align = "c")
+```
+
+In these data, the modified Huber-White adjusted SEs are quite similar to the SEs we obtained from OLS, despite the heteroskedasticity observed in the residuals. One advantage of this method is that we do not have to have a preconceived notion of the underlying pattern of variation like we do to use WLS estimation. (We can estimate the pattern using the multi-step approach introduced earlier, but this assumes that the method of estimation correctly mimics the pattern of variation.) If, however, we can identify the pattern of variation, then WLS estimation will produce more efficient (smaller) standard errors than sandwich estimation.
+
+<br />
+
+

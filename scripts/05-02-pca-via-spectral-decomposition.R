@@ -170,3 +170,39 @@ my_pca = princomp(eeo_pred)
 summary(my_pca, loadings = TRUE, cutoff = 0)
 
 
+
+
+
+
+##################################################
+### Using the PCs in a regression
+##################################################
+
+# Get PCA scores
+pc_scores = my_pca$scores
+
+# Add the PC scores to the original data
+eeo2 = eeo |>
+  bind_cols(pc_scores)
+
+# Check for collinearity -- correlations
+eeo2 |>
+  select(starts_with("Comp.")) |>
+  correlate()
+
+
+# Fit model using PC scores
+lm.pc = lm(achievement ~ 1 + Comp.1 + Comp.2 + Comp.3, data = eeo2)
+
+
+# Check for collinearity -- VIF
+car::vif(lm.pc)
+
+
+# Model-level output
+glance(lm.pc)
+glance(lm(achievement ~ 1 + faculty + peer + school, data = eeo)) ### SAME R2, etc
+
+
+# Coefficient-level output
+tidy(lm.pc, conf.int = 0.95)

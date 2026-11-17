@@ -111,7 +111,7 @@ b
 ##################################################
 
 # Fit ridge regression (lambda = 0.1)
-ridge_1 = lm.ridge(achievement ~ 1 + faculty + peer + school, 
+ridge_1 = lm.ridge(achievement ~ -1 + faculty + peer + school, 
                    data = z_eeo, 
                    lambda = 0.1)
 
@@ -124,7 +124,7 @@ tidy(ridge_1)
 ##################################################
 
 # Fit model
-lm.1 = lm(achievement ~ 1 + faculty + peer + school, data = z_eeo)
+lm.1 = lm(achievement ~ -1 + faculty + peer + school, data = z_eeo)
 coef(lm.1)
 
 
@@ -138,7 +138,7 @@ coef(lm.1)
 ##################################################
 
 # Fit ridge model across several lambda values
-ridge_models = ridge_1 = lm.ridge(achievement ~ 1 + faculty + peer + school, data = z_data, 
+ridge_models = ridge_1 = lm.ridge(achievement ~ -1 + faculty + peer + school, data = z_eeo, 
                                   lambda = seq(from = 0, to = 100, by = 0.1))
 
 # Get tidy() output

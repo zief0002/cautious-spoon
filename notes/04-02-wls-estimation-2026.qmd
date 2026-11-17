@@ -1,0 +1,490 @@
+---
+title: "Weighted Least Squares (WLS)"
+date: today
+---
+
+```{r}
+#| echo: false
+source("../assets/notes-setup.R")
+```
+
+
+
+
+In this set of notes, we will continue to use data from Statistics Canada's *Survey of Labour and Income Dynamics* (SLID; available in **slid.csv**) to explain variation in the hourly wage rate of employed citizens in Ontario.
+
+```{r}
+# Load libraries
+library(broom)
+library(car)
+library(corrr)
+library(educate)
+library(patchwork)
+library(tidyverse)
+
+# Import data
+slid = read_csv("https://raw.githubusercontent.com/zief0002/cautious-spoon/main/data/slid.csv")
+
+# View data
+slid
+
+# Fit model
+lm.1 = lm(wages ~ 1 + age + education + male, data = slid)
+```
+
+In the previous set of notes, we found that the homoskedasticity assumption was likely violated; the plot of studentized residuals versus the fitted values showed severe fanning indicating that the variation in residuals seems to increase for higher fitted values. This assumption violation would produce incorrect sampling variances and covariances, and OLS estimates are no longer BLUE. Because of this, the SEs (and resulting *t*- and *p*-values) for the coefficients are incorrect. 
+
+Previously we tried to stabilize the variance by transforming the *y*-values. We found that even using the the optimal $\lambda$ value  of 0.086 for the Box-Cox transformation the heterogenity issue was still problematic. There are two other solutions to this assumption violation when variance stabilizing transformations do not fix things:
+
+1. Fit the model using weighted least squares rather than OLS; or
+2. Adjust the SEs and covariances to account for the non-constant variances
+
+<br />
+
+
+# Weighted Least Squares Estimation
+
+Another method for dealing with heteroskedasticity is to change the method we use for estimating the coefficients and standard errors. The most common method for doing this is to use weighted least squares (WLS) estimation rather than ordinary least squares (OLS). 
+
+
+
+# Residual Variance
+
+Recall that the residual variance of the *i*th residual is $\sigma^2_i$, and the variance--covariance matrix of the residuals is defined as,
+
+$$
+\boldsymbol{\Sigma} =  \begin{bmatrix}\sigma^2_{1} & 0 & 0 & \ldots & 0 \\ 0 & \sigma^2_{2} & 0 & \ldots & 0\\ 0 & 0 & \sigma^2_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \sigma^2_{n}\end{bmatrix},
+$$
+
+One of the computational formulas for variance of a random variable *X*, using the rules of expectation  is:
+
+$$
+\sigma^2_X = \mathbb{E}\bigg(\big[X_i - \mathbb{E}(X)\big]^2\bigg)
+$$
+
+This means for the *i*th error variance, $\sigma^2_i$, can be computed as
+
+$$
+\sigma^2_{i} = \mathbb{E}\bigg(\big[\epsilon_i - \mathbb{E}(\epsilon)\big]^2\bigg)
+$$
+
+Which, since $\mathbb{E}(\epsilon)=0$ simplifies to
+
+$$
+\sigma^2_{i} = \mathbb{E}\big(\epsilon_i^2\big)
+$$
+
+This suggests that $\boldsymbol{\Sigma}$ can be written as:
+
+$$
+\boldsymbol{\Sigma} =  \begin{bmatrix}\epsilon^2_{1} & 0 & 0 & \ldots & 0 \\ 0 & \epsilon^2_{2} & 0 & \ldots & 0\\ 0 & 0 & \epsilon^2_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \epsilon^2_{n}\end{bmatrix},
+$$
+
+In other words, the estimated variance--covariance matrix of the residuals is a diagonal matrix with elements that are the squared residuals from the population OLS model.
+
+Under homoskedasticity, the variance--covariance matrix of the residuals is defined as,
+
+$$
+\boldsymbol{\Sigma} =  \begin{bmatrix}\sigma^2_{\epsilon} & 0 & 0 & \ldots & 0 \\ 0 & \sigma^2_{\epsilon} & 0 & \ldots & 0\\ 0 & 0 & \sigma^2_{\epsilon} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \sigma^2_{\epsilon}\end{bmatrix},
+$$
+This implies that:
+
+$$
+\begin{split}
+\epsilon^2_{1} &= \sigma^2_{\epsilon} \\[2ex]
+\epsilon^2_{2} &= \sigma^2_{\epsilon} \\[2ex]
+\epsilon^2_{3} &= \sigma^2_{\epsilon} \\[2ex]
+& \vdots\\[2ex]
+\epsilon^2_{n} &= \sigma^2_{\epsilon} \\
+\end{split}
+$$
+
+Since each of the squared residuals is an estimate for the same residual variance, we can average these squared residuals to find the residual variance^[Technically this is the expected value of the squared residuals.]:
+
+$$
+\begin{split}
+\sigma^2_\epsilon &=  \frac{1}{N} \sum_{i=1}^{N} \epsilon_i^2 \\[2ex]
+&= \bigg(\frac{1}{N}\bigg) \epsilon_1^2 + \bigg(\frac{1}{N}\bigg) \epsilon_2^2 + \bigg(\frac{1}{N}\bigg) \epsilon_3^2 + \ldots + \bigg(\frac{1}{N}\bigg) \epsilon_n^2
+\end{split}
+$$
+Under **homoskedasticity**, each observation influences the residual variance equally; that is the square of each residual is weighted as $\frac{1}{n}$. Under **heteroskedasticity**, we tend not to give each error the same weight in computing the error variance; that is we down-weight observations that are less reliable and up-weight observations that ar more reliable in the estimation of the overall error variance. In this scenario, the residual variance is computed as:
+
+$$
+\sigma^2_\epsilon = (w_1) \epsilon_1^2 + (w_2) \epsilon_2^2 + (w_3) \epsilon_3^2 + \ldots + (w_n) \epsilon_n^2
+$$
+
+where $w_i$ is the weight for the *i*th observation.
+
+
+<br />
+
+
+## Weighting Observations
+
+Remember, the weight reflects the information/reliability in that observation and we want smaller weights for less reliable observations and higher weights for more reliable observations. In regression analysis, an observation's reliability refers to how precisely its value reflects the underlying true relationship (the signal) relative to the random noise around it. That is, we measure the reliability based on the observation's error variance ($\sigma^2_i$). Because of this, we often choose weights that are inversely proportional to the error variance: 
+
+$$
+w_i = \frac{1}{\sigma^2_i}
+$$
+
+So, an observation with a small error variance (which indicates high reliability/information) has a larger weight since the denominator of the weight calculation is smaller, whereas an observation with a high error variance (which indicates low reliability/information) has a smaller weight since the denominator of the weight calculation is bigger.
+
+
+Using this weighting scheme, we find that:
+
+$$
+\mathbf{b} = (\mathbf{X}^{\intercal}\mathbf{W}\mathbf{X})^{-1}\mathbf{X}^{\intercal}\mathbf{W}\mathbf{y}
+$$
+
+where **W** is a diagonal matrix of the weights,
+
+$$
+\mathbf{W} =  \begin{bmatrix}w_{1} & 0 & 0 & \ldots & 0 \\ 0 & w_{2} & 0 & \ldots & 0\\ 0 & 0 & w_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & w_{n}\end{bmatrix}
+$$
+
+These estimates for the coefficients are referred to as *weighted least squares* (or WLS) estimates.
+
+
+
+:::fyi
+
+**MATHEMATICS BEHIND WLS**
+
+Consider the likelihood function from OLS:
+
+$$
+\mathcal{L}(\boldsymbol{\beta}) = \prod_{i=1}^n \frac{1}{\sqrt{2\pi\sigma^2_{\epsilon}}}\exp\left[-\frac{1}{2\sigma^2_{\epsilon}} \big(Y_i-\beta_0 - \beta_1X_{1i} - \beta_2X_{2i} - \ldots - \beta_kX_{ki}\big)^2\right]
+$$
+
+We can modify this for heteroskedasticity by substituting $\sigma^2_i$  into the error variance, $\sigma^2_{\epsilon}$.
+
+$$
+\mathcal{L}(\boldsymbol{\beta}) = \prod_{i=1}^n \frac{1}{\sqrt{2\pi\sigma^2_{i}}}\exp\left[-\frac{1}{2\sigma^2_{i}} \big(Y_i-\beta_0 - \beta_1X_{1i} - \beta_2X_{2i} - \ldots - \beta_kX_{ki}\big)^2\right]
+$$
+
+Since the reciprocal of the error variances are $w_i$, or *weight* (i.e., $w_i = \frac{1}{\sigma^2_i}$), we can simplify the likelihood function for WLS:
+
+$$
+\begin{split}
+\mathcal{L}(\boldsymbol{\beta}) &= \bigg[\prod_{i=1}^n \sqrt{\frac{w_i}{2\pi}}\bigg]\exp\left[-\frac{1}{2} \sum_{i=1}^n w_i\big(Y_i-\beta_0 - \beta_1X_{1i} - \beta_2X_{2i} - \ldots - \beta_kX_{ki}\big)^2\right]
+\end{split}
+$$
+
+We can then find the coefficient estimates by maximizing $\mathcal{L}(\boldsymbol{\beta})$ with respect to each of the coefficients. This is mathematically equivalent to minimizing the weighted sum of squared residuals/errors (WSSE)^[This is why we call this methodology *weighted least squares*], where
+
+$$
+\text{WSSR} = \sum_{i=1}^{n} w_i (y_i - \mathbf{x}_i^T\boldsymbol{\beta})^2
+$$
+We can also write this using matrix algebra as:
+
+$$
+\text{WSSR} = (\mathbf{y} - \mathbf{X}\boldsymbol{\beta})^T \mathbf{W} (\mathbf{y} - \mathbf{X}\boldsymbol{\beta})
+$$
+
+where $\mathbf{W}$ is an $n \times n$ diagonal weight matrix containing the observation weights $w_i = \frac{1}{\sigma_i^2}$ along its main diagonal:
+
+$$
+\mathbf{W} =  \begin{bmatrix}w_{1} & 0 & 0 & \ldots & 0 \\ 0 & w_{2} & 0 & \ldots & 0\\ 0 & 0 & w_{3} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & w_{n}\end{bmatrix} = \begin{bmatrix}\frac{1}{\sigma_1^2} & 0 & 0 & \ldots & 0 \\ 0 & \frac{1}{\sigma_2^2} & 0 & \ldots & 0\\ 0 & 0 & \frac{1}{\sigma_3^2} & \ldots & 0\\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 0 & 0 & 0 & \ldots & \frac{1}{\sigma_n^2}\end{bmatrix}
+$$
+
+By taking the derivatives with respect to $\boldsymbol{\beta}$ equal to zero, and solving, we get the set of normal equations: 
+
+$$
+\mathbf{X}^T \mathbf{W} \mathbf{X} \hat{\boldsymbol{\beta}} = \mathbf{X}^T \mathbf{W} \mathbf{y}
+$$
+
+
+Solving this system of normal equations for $\hat{\boldsymbol{\beta}}$ we find that
+
+$$
+\hat{\boldsymbol{\beta}} = (\mathbf{X}^{\intercal}\mathbf{W}\mathbf{X})^{-1}\mathbf{X}^{\intercal}\mathbf{W}\mathbf{y}
+$$
+:::
+
+
+We can also use these weights to compute the variance--covariance matrix for the regression coefficients using:
+
+$$
+\boldsymbol{\sigma^2}(\mathbf{B}) = \sigma^2_{\epsilon}(\mathbf{X}^{\intercal}\mathbf{W}\mathbf{X})^{-1}
+$$
+
+where the estimate for $\sigma^2_{\epsilon}$ is based on a weighted sum of squares:
+
+$$
+\hat\sigma^2_{\epsilon} = \frac{\sum_{i=1}^n w_i \times \epsilon_i^2}{n - k - 1}
+$$
+
+Which can be expressed in matrix algebra as a function of the weight matrix and residual vector as:
+
+$$
+\hat\sigma^2_{\epsilon} = \frac{(\mathbf{We})^{\intercal}\mathbf{e}}{n - k - 1}
+$$
+
+The square roots of the diagonal elements of this matrix are the updated standard errors for the WLS regression coefficients. 
+
+<br />
+
+
+# Choosing Weights
+
+Once we have the weights, creating the weight matrix and computing the WLS coefficients and SEs is trivial. The key question becomes: How do we pick the weights for each observation since we do not typically have the error variances for each observation? In some situations, we have a sense of how to create weights based on the reliability (i.e., variance) of the observation. For example, two common situations in the educational sciences are when the outcome variable in the regression is composed of averages or sums.
+
+
+## The Outcome is Composed of Averages
+
+If the *i*th response is an **average** of $n_i$ equally variable observations, then 
+
+$$
+\text{Var}(Y_i) = \sigma^2_i / n_i \quad \mathrm{and} \quad w_i = n_i
+$$
+
+In this situation, we are up-weighting observations that are averages of a lot of cases and down-weighting averages based on fewer cases. As an example, suppose an educational researcher investigates how school per-pupil spending impacts average standardized math performance:
+
+$$
+\text{Average math perfeormance}_i = \beta_0 + \beta_1 (\text{Per-pupil spending}_i) + \epsilon_i
+$$
+
+where each observation *i* represents a single school, and the outcome is the sample mean score of $n_i$ students in school *i*. In small schools, just a few outlier students could heavily distort the school's mean, making it less reliable. Whereas, in larger schools, the mean is a highly precise estimate of the school's true underlying performance level. By weighting by $n_i$, we down-weight the unreliable estimates of variance produced by the small schools.
+
+<br />
+
+
+## The Outcome is Composed of Sums
+
+If the *i*th response is a **total/sum** of $n_i$ observations, then 
+
+$$
+\text{Var}(Y_i) = n_i\sigma^2_i \quad \mathrm{and} \quad w_i = \frac{1}{n_i}
+$$
+
+In this situation, we are up-weighting observations that are sums of fewer cases and down-weighting sums based on many cases. This is because error propogates---that is each case has error, and when we sum cases, the error gets bigger making sums that are composed of more cases less reliable. As an example, suppose an educational researcher wants to model how total community youth support program spending impacts the total annual number of high school dropouts:
+
+$$
+\text{Total Number of Droputs}_i = \beta_0 + \beta_1 (\text{Youth Support Spending}_i) + \epsilon_i
+$$
+
+where each observation *i* represents a whole school district, and the total dropout count in the district is the sum of individual binary dropout outcomes. In this scenario, larger districts would have higher variances---the aggregate sum fluctuates widely in absolute numbers simply because there are thousands of individual chances for a dropout to occur. While in smaller districts, because the total count is bounded by a tiny student population, random swings in total dropouts are naturally small in magnitude. In this regression model, we could use WLS with weights of $\frac{1}{n_i}$ to down-weight the larger schools' variance estimates.
+
+<br />
+
+
+## Variance is Proportional to a Predictor
+
+A third situation in the educational sciences that is quite common is when the variance is proportional to some predictor. That is either observations that have low predictor values tend to have less variation while high predictor values tend to have more variation, or vice versa. In the case where variance is proportional to some predictor $x_i$, then 
+
+$$
+\text{Var}(Y_i) = x_i\sigma^2_i \qquad \mathrm{and} \qquad w_i = \frac{1}{x_i}
+$$
+
+
+In this situation, we are down-weighting observations that have higher variances (less reliable). For example, Suppose an educational policy researcher wants to model how a school district's total funding affects the total number of students who graduate and enroll in college:
+
+$$
+\text{Total Graduates}_i = \beta_0 + \beta_1 (\text{Total Funding}_i) + \epsilon_i
+$$
+
+where each observation $i$ represents a whole school district. By weighting each district by $1 / \text{Funding}_i$ (or equivalently $1 / \text{Enrollment}_i$ since funding in Minnesota is a function of enrollment), WLS down-weights the high variances (less reliable) of the bigger districts and up-weights the the lower variances (more reliable) of the small districts.
+
+
+# An Example of WLS Estimation
+
+
+To illustrate WLS, consider the following data which includes average ACT scores for a classroom of students, ACT score for the teacher, and the number of students in the class.
+
+```{r}
+#| label: tbl-example
+#| tbl-cap: "Example data for weighted least squares."
+#| echo: false
+
+data.frame(
+  class_act = c(17.3, 17.1, 16.4, 16.4, 16.1, 16.2),
+  teacher_act = c(21, 20 , 19, 18, 17, 16),
+  n = c(40, 29, 19, 10, 37, 24)
+) |>
+  kable(
+    col.names = c("Class Average ACT", "Teacher ACT", "Number of Students"),
+    align = "c",
+    caption = "Example data for weighted least squares."
+  )
+```
+
+
+Suppose we want to use the teacher's ACT score to predict variation in the class average ACT score. Fitting this model using OLS, we can compute the coefficient estimates and the standard errors for each coefficient.
+
+```{r}
+# Enter y vector
+y = c(17.3, 17.1, 16.4, 16.4, 16.1, 16.2)
+
+# Create design matrix
+X = matrix(
+  data = c(rep(1, 6), 21, 20 , 19, 18, 17, 16),
+  ncol = 2
+)
+
+# Compute coefficients
+b = solve(t(X) %*% X) %*% t(X) %*% y
+
+# Compute SEs for coefficients
+e = y - X %*% b
+sigma2_e = t(e) %*% e / (6 - 1 - 1)
+V_b = as.numeric(sigma2_e) * solve(t(X) %*% X)
+sqrt(diag(V_b))
+```
+
+We could also have used built-in R functions to obtain these values:
+
+```{r}
+lm.ols = lm(y ~ 1 + X[ , 2])
+tidy(lm.ols, conf.int = TRUE)
+```
+
+The problem, of course, is that the variation in the residuals is not constant as the reliability for the class average ACT score is less reliable for smaller classes than it is for larger classes. Because of this, we may want to fit a WLS regression model rather than an OLS model. To do this we will use weights such that:
+
+$$
+w_i = n_i
+$$
+
+
+```{r}
+# Set up weight matrix, W
+n_i = c(40, 29, 19, 10, 37, 24)
+W = diag(n_i)
+W
+
+# Compute coefficients
+b_wls = solve(t(X) %*% W %*% X) %*% t(X) %*% W %*% y
+b_wls
+
+# Compute standard errors for coefficients
+e_wls = y - X %*% b_wls                                 # Compute errors from WLS
+mse_wls = (t(W %*% e_wls) %*% e_wls) / (6 - 1 - 1)      # Compute MSE estimate
+v_b_wls = as.numeric(mse_wls) * solve(t(X) %*% W %*% X) # Compute variance-covariance matrix for B
+sqrt(diag(v_b_wls))
+```
+
+The results of fitting both the OLS and WLS models appear below. Comparing the two sets of results, there is a difference in the coefficient values and in the estimated SEs when using WLS estimation rather than OLS estimation. This would also impact any statistical inference as well.
+
+
+```{r}
+#| label: tbl-coef
+#| tbl-cap: "Coefficients and SEs from the OLS and WLS models."
+#| echo: false
+tab_01 = data.frame(
+  cft = c("Intercept", "Effect of Teacher ACT Score"),
+  b_ols = b,
+  se_ols = sqrt(diag(V_b)),
+  b_wls = b_wls,
+  se_wls = sqrt(diag(v_b_wls))
+)
+
+kable(
+  tab_01,
+  row.names = FALSE,
+  col.names = c("Coefficient", "B", "SE", "B", "SE"),
+  align = c("l", "c", "c", "c", "c"),
+  digits = 4,
+  caption = "Coefficients and SEs from the OLS and WLS models."
+  ) |>
+  add_header_above(c(" " = 1, "OLS" = 2, "WLS" = 2), align = "c")
+```
+
+<br />
+
+
+## What if Error Variances are Unknown?
+
+The previous examples assumed that the variance of the residuals was a function of something structural in the data (e.g., *n*) In practice, we know there is heteroskedasticity, but not how the error variances are being impacted structurally. In this case, we need to estimate the variances/reliabilities from the data. To do this, we can fit an OLS regression and look at the residuals. Provided the regression function is functionally appropriate, recall that the *i*th squared residual from the fitted regression is an estimate of $\sigma^2_i$.
+
+1. Fit an OLS model to the data, and obtain the residuals.
+
+Now it would seem that we could just use $\frac{1}{e_i^2}$ as our weights, but that is unadvisable. Using the squared errors directly in the weights often leads to extreme bias in the coefficients. This is because, in practice, some observations have residuals that are very near zero. If we compute $w_i = \frac{1}{e_i^2}$ for these observations the weight is very, very large ($w_i \rightarrow \infty$). Such massive weights force the regression line to pass through (or close to) these points. Another issue with using the squared residuals directly in the weight is that we make an assumption that the weights are strictly a function of the predictors, not of *y*. The residuals are a function of *y*; $e_i = y - Xb$, so using the residuals in the weights makes the weights a function of *y*. This leads to endogeneity ($e_i$ and $w_i$ are correlated) and the estimates in such a case are inconsistent. To remedy this, we:
+
+
+2. Regress the logarithm of the squared residuals on the same set of predictors (using OLS). The $\hat{y_i}$ values from this model are estimates of $\ln(e_i^2)$, so we can exponentiate the fitted values to get estimates of $e_i^2$. These can then be used to compute the weights.
+
+When we regress the logarithm of the squared residuals on the same set of predictors, the fitted values depend only on the systematic trend in the predictors, rather than any random noise in the $e_i$. This ensures that the ultimate weights ($w_i$) and residuals ($e_i$) will not be correlated, since the $\hat{y}$ values from this step will be exogenous to $e_i$. 
+
+
+
+We will illustrate this methodology using the SLID data.
+
+```{r}
+#| label: wls-unknown-methodology
+
+# Step 1: Fit the OLS regression and obtain residuals
+lm_step_1 = lm(wages ~ 1 + age + education + male, data = slid)
+e = resid(lm_step_1)
+
+
+# Step 2: Regress the log of the squared residuals on the original set of predictors
+lm_step_2 = lm(log(e^2) ~ 1 + slid$age + slid$education + slid$male)
+
+
+# Step 2: Exponentiate y-hats to estimate e^2 and create weights
+e2 = exp(fitted(lm_step_2))
+w = 1 / e2
+
+# View weights
+head(w)
+```
+
+<br />
+
+
+## Fitting the WLS estimation in the lm() Function
+
+The `lm()` function can also be used to fit a model using WLS estimation. To do this we include the `weights=` argument in `lm()`. This takes a vector of weights representing the $w_i$ values for each of the *n* observations. Here we can either add the weights to our original data, or just use the weight vector directly in the model. For our example, to fit the WLS:
+
+```{r}
+# Fit WLS model
+lm_wls = lm(wages ~ 1 + age + education + male, data = slid, weights = w)
+```
+
+Not only can we use `tidy()` and `glance()` to obtain coefficient and model-level summaries, but we can also use `augment()`, `anova()`, or any other function that takes a fitted model as its input.
+
+<br />
+
+
+
+
+Before examining any output from this model, let's examine the residual plots.
+
+```{r}
+#| label: fig-resid-wls
+#| fig-cap: "Residual plots for the model that includes the main effects of age, education level, and sex fitted with WLS estimation."
+#| fig-alt: "Residual plots for the model that includes the main effects of age, education level, and sex fitted with WLS estimation."
+#| fig-width: 8
+#| fig-height: 4
+#| out-width: "100%"
+
+# Fit WLS model
+lm_wls2 = lm(wages ~ 1 + age + education + male, data = slid, weights = w)
+
+# Examine residual plots
+residual_plots(lm_wls)
+```
+
+The residual plots suggest that the homoskedasticity assumption is much more reasonably satisfied after using WLS estimation; although it is still not perfect. The normality assumption looks untenable here.
+
+:::fyi
+**FYI**
+
+One way to proceed would be to apply a variance stabilizing transformation to **y** (e.g., log-transform) and then fit a WLS model. To do this you would go through the steps of estimating the weights again based on the transformed **y**. In our example, this does not improve things.
+:::
+
+
+
+
+The WLS coefficient estimates, standard errors, and coefficient-level inference are presented below.
+
+```{r}
+# Examine coefficient-level output
+tidy(lm_step_2, conf.int = TRUE)
+```
+
+The SEs from the WLS are much smaller than from the OLS, while the coefficients have shifted only slightly. This leads to all of the coefficients being statistically significant in the model.
+
+
+<br />
+
+

@@ -16,14 +16,14 @@ library(patchwork)
 ##################################################
 
 # Import data
-contraception = read_csv(file = "https://raw.githubusercontent.com/zief0002/cautious-spoon/main/data/contraception.csv"))
+contraception = read_csv(file = "https://raw.githubusercontent.com/zief0002/cautious-spoon/main/data/contraception.csv")
 
 
 # Create dummy variable for GNI indicator and single letter variable
 contraception = contraception |>
   mutate(
     high_gni = if_else(gni == "High", 1, 0),
-    gni2 = str_sub(contraception$gni, start = 1L, end = 1L)
+    gni2 = str_sub(gni, start = 1L, end = 1L)
   )
 
 
@@ -43,7 +43,7 @@ ggplot(data = contraception, aes(x = educ_female, y = contraceptive, color = gni
   xlab("Female education level") +
   ylab("Contraceptive rate") +
   ggsci::scale_color_d3() +
-  guides(color = FALSE)
+  guides(color = "none")
 
 
 
@@ -356,7 +356,7 @@ ggplot(data = out_1, aes(x = .hat, y = abs(t_i))) +
 
 
 ##################################################
-### Re-fit model, removing observations 53 and 84
+### Re-fit model, removing observations Tajikistan and Maldives
 ##################################################
 
 # Remove observations

@@ -26,7 +26,7 @@ slid
 ### Fit OLS model 
 ##################################################
 
-lm.1 = lm(wages ~ 1 + age + education + male, data = slid)
+lm.1 = lm(wages ~ 1 + age + education + male + education:male +education:age, data = slid)
 
 
 
@@ -97,10 +97,15 @@ tidy(lm_wls, conf.int = TRUE)
 ##################################################
 
 # Step 1: Fit the OLS regression
-lm_step_1 = lm(wages ~ 1 + age + education + male + age:education, data = slid)
+lm_step_1 = lm(wages ~ 1 + age + education + male + male:education + age:education, data = slid)
 
 
 # Step 2: Obtain the residuals and square them
+out_1 = augment(lm_step_1)
+
+ggplot(data = out_1, aes(x = .resid)) +
+  geom_density()
+
 out_1 = augment(lm_step_1) |>
   mutate(
     e_sq = .resid ^ 2

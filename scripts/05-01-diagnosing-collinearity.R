@@ -11,7 +11,7 @@ library(patchwork)
 
 
 # Load residual_plots() function
-source("../../scripts/residual_plots.R")
+source("scripts/residual_plots.R")
 
 
 
@@ -52,6 +52,31 @@ tidy(lm.1, conf.int = 0.95)
 
 
 ##################################################
+### Compute sampling variance for faculty predictor
+##################################################
+
+r2_j = glance(lm(faculty ~ 1 + peer + school, data = eeo))$r.squared
+r2_j
+
+s2_e = glance(lm.1)$sigma^2
+s2_e
+
+n = 70
+
+s2_j = var(eeo$faculty)
+s2_j
+
+
+
+var_fac = 1 / (1 - r2_j) * s2_e / ((n - 1) * s2_j)
+var_fac
+
+
+sqrt(var_fac)
+
+
+
+##################################################
 ### Toy example showing perfect collinearity
 ##################################################
 
@@ -79,8 +104,16 @@ my_data
 # Coefficients (including all three terms)
 coef(lm(Y ~ 1 + employed + not_employed, data = my_data))
 
+tidy(lm(Y ~ 1 + not_employed, data = my_data))
+
+
 # Coefficients (omitting intercept)
-coef(lm(Y ~ -1 + employed + not_employed, data = my_data))
+tidy(lm(Y ~ 0 + employed + not_employed, data = my_data))
+
+
+# WHat happens to the sampling variance of predictors?
+r2_j = glance(lm(employed ~ 1 + not_employed, data = my_data))$r.squared
+r2_j
 
 
 
@@ -151,5 +184,35 @@ lambda
 
 # Compute condition indices
 sqrt(max(lambda) / lambda)
+
+
+#1. Eigenvalues
+eigenvals = eigen(r_xx)$values
+
+
+#1.5
+X = model.matrix(lm.1)
+
+# 2. Eigenvectors (Columns = Eigenvalues/Dimensions, Rows = Predictors)
+eigenvecs <- eigen(r_xx)$vectors
+rownames(eigenvecs) <- c("faculty", "peer", "school")
+colnames(eigenvecs) <- c("Dim1", "Dim2", "Dim3")
+
+condition_indices <- sqrt(max(eigenvals) / eigenvals)
+
+# 3. Calculate Variance Decomposition Proportions Matrix
+phi <- sweep(eigenvecs^2, 2, eigenvals, "/")
+vdp <- sweep(phi, 1, rowSums(phi), "/")
+
+
+# Combine into a single diagnostic table
+diagnostic_table <- data.frame(
+  Eigenvalue = round(eigenvals, 4),
+  Condition_Index = round(condition_indices, 2),
+  round(t(vdp), 4) # Transposed so dimensions are rows, predictors are columns
+)
+
+diagnostic_table
+
 
 

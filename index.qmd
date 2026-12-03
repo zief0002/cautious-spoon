@@ -75,9 +75,9 @@ date: today
 - **Model Selection**
   + [Model Selection Worksheet](worksheets/02-model-selection.html)
 
-  <!-- + [Automated Methods for Model Selection](notes/06-01-automated-methods.html) -->
-  <!-- + [Cross-Validation Methods for Model Selection](notes/06-02-cross-validation.html) -->
-  <!-- + [Cross-Validation Methods: Ridge Regression](notes/06-03-cv-ridge-regression.html) | [Script file](scripts/06-03-cv-ridge-regression.R)  -->
+  + [Automated Methods for Model Selection](notes/06-01-automated-methods.html)
+  + [Cross-Validation Methods for Model Selection](notes/06-02-cross-validation.html)
+  + [Cross-Validation Methods: Ridge Regression](notes/06-03-cv-ridge-regression.html) | [Script file](scripts/06-03-cv-ridge-regression.R)
 </nav>
 
 

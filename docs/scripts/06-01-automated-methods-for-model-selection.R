@@ -49,8 +49,8 @@ tidy(lm.all)
 anova(lm.all)
 
 
-SSE = 31.668
-RMS = 0.7197
+SSE = 98.972
+RMS = 2.249
 
 # Descriptive: Compute R2 and adj. R2
 glance(lm.all)

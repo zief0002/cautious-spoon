@@ -26,6 +26,12 @@ z_eeo = eeo |>
 head(z_eeo)
 
 
+ridge_models = lm.ridge(achievement ~ 1 + faculty + peer + school, 
+                        data = z_eeo,
+                        lambda = seq(from = 0, to = 100, by = 0.01)
+)
+
+
 
 ##################################################
 ### Set up data for 10-fold CV
